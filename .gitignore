@@ -7,8 +7,9 @@ __pycache__/
 dist/
 build/
 *.state.json
-tools/mgc-lab/.terraform/
-tools/mgc-lab/*.tfstate*
+**/.terraform/
+**/.terraform.lock.hcl
+**/*.tfstate*
 tools/mgc-lab/ssh_config
 tools/mgc-lab/lab.env
 tools/mgc-lab/secrets/
