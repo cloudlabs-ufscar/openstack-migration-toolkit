@@ -293,3 +293,130 @@ def inventory_to_dict(inventory: models.Inventory) -> dict[str, Any]:
             for u in inventory.units
         ],
     }
+
+
+def render_compatibility_report(report: Any) -> str:
+    """Render a CompatibilityReport as human-readable terminal sections."""
+    src = report.source
+    dst = report.target
+    title = (
+        'Compatibility Check \u2014 Unit %s (%s -> %s)'
+        % (report.unit_name, src.name, dst.name)
+        if report.unit_name
+        else 'Compatibility Check \u2014 %s -> %s' % (src.name, dst.name)
+    )
+    lines = [
+        title,
+        '',
+        render_table(
+            ('SIDE', 'CLOUD', 'OPENSTACK', 'UBUNTU', 'QEMU', 'COMPUTE_MV',
+             'NETWORK', 'MAX_MTU'),
+            [
+                ('source', src.name, src.openstack_release,
+                 src.ubuntu_release or '?', src.qemu_label,
+                 src.compute_max_mv,
+                 '%s/%s' % (src.network_backend, src.encapsulation),
+                 src.max_tenant_mtu),
+                ('target', dst.name, dst.openstack_release,
+                 dst.ubuntu_release or '?', dst.qemu_label,
+                 dst.compute_max_mv,
+                 '%s/%s' % (dst.network_backend, dst.encapsulation),
+                 dst.max_tenant_mtu),
+            ],
+        ),
+        '',
+        'Negotiated common compute microversion: %s'
+        % report.common_compute_mv,
+        'Status: %s (%d blocker(s), %d automated treatment(s), '
+        '%d total finding(s))' % (
+            'MIGRATABLE' if report.is_migratable else 'BLOCKED',
+            len(report.blockers),
+            len(report.treatments),
+            len(report.issues),
+        ),
+    ]
+    if report.issues:
+        lines.append('')
+        for issue in report.issues:
+            lines.append('[%s] %s (%s)' % (
+                issue.severity, issue.code, issue.category))
+            lines.append('  Summary:   %s' % issue.summary)
+            lines.append('  Treatment: %s' % issue.treatment)
+    return '\n'.join(lines)
+
+
+def render_plan(plan: Any) -> str:
+    """Render a MigrationPlan table with ordered steps and treatments."""
+    lines = [
+        'Migration Plan \u2014 Unit %d (%s) -> project %r [mode=%s]' % (
+            plan.unit.index, plan.unit.name, plan.target_project_name,
+            plan.mode),
+        'Migratable: %s | Steps: %d | Automated treatments: %d' % (
+            'yes' if plan.compatibility.is_migratable else 'NO',
+            len(plan.steps),
+            len(plan.compatibility.treatments),
+        ),
+        '',
+    ]
+    rows = [
+        (s.order, s.phase, s.action, s.resource_kind, s.name,
+         '; '.join(s.notes) or '-')
+        for s in plan.steps
+    ]
+    if rows:
+        lines.append(render_table(
+            ('#', 'PHASE', 'ACTION', 'KIND', 'NAME', 'NOTES'), rows))
+    return '\n'.join(lines)
+
+
+def render_migration_result(sm: Any, v_report: Any | None = None) -> str:
+    """Render state machine timings, downtime, checksums, and verification."""
+    lines = [
+        'Migration Execution \u2014 Unit %s (%s -> %s) [mode=%s]' % (
+            sm.unit_name, sm.source_cloud, sm.target_cloud, sm.mode),
+        'Final phase: %s | Total time: %.2fs | Workload downtime: %.2fs' % (
+            sm.phase, sm.total_seconds, sm.downtime_seconds),
+    ]
+    if sm.transfers:
+        lines.append('')
+        t_rows = [
+            (t.kind, t.source_id[:12], t.bytes_transferred,
+             t.md5[:12], '%.2fs' % t.duration_seconds)
+            for t in sm.transfers
+        ]
+        lines.append(render_table(
+            ('ARTIFACT', 'SOURCE_ID', 'BYTES', 'MD5_PREFIX', 'DURATION'),
+            t_rows))
+    if sm.applied_treatments:
+        lines.append('')
+        lines.append('Applied treatments:')
+        for item in sm.applied_treatments:
+            lines.append('  - %s' % item)
+    if v_report is not None:
+        lines.append('')
+        lines.append(render_verification_report(v_report))
+    return '\n'.join(lines)
+
+
+def render_verification_report(v_report: Any) -> str:
+    """Render post-migration verification checks."""
+    lines = [
+        'Verification \u2014 Unit %s in target project %r: %s' % (
+            v_report.unit_name, v_report.target_project,
+            'PASSED' if v_report.passed else 'FAILED'),
+        '',
+    ]
+    rows = [
+        ('PASS' if c.passed else 'FAIL', c.category, c.resource_name,
+         c.expected, c.actual)
+        for c in v_report.checks
+    ]
+    if rows:
+        lines.append(render_table(
+            ('RESULT', 'CHECK', 'RESOURCE', 'EXPECTED', 'ACTUAL'), rows))
+    if v_report.floating_ips:
+        lines.append('')
+        lines.append('Target Floating IPs:')
+        for name, ip in sorted(v_report.floating_ips.items()):
+            lines.append('  - %s: %s' % (name, ip))
+    return '\n'.join(lines)
