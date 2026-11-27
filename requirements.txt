@@ -1,0 +1,3 @@
+openstacksdk>=4.0
+oslo.config>=9.0
+oslo.log>=6.0

@@ -1,0 +1,2 @@
+hacking>=6.0
+stestr>=4.0

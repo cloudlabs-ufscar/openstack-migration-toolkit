@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openstack-migration-toolkit"
+version = "0.1.0"
+description = "Discover, plan, and migrate workload units across OpenStack clusters"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "openstacksdk>=4.0",
+    "oslo.config>=9.0",
+    "oslo.log>=6.0",
+]
+
+[project.scripts]
+migration-toolkit = "migration_toolkit.cli:main"
+openstack-migration-toolkit = "migration_toolkit.cli:main"
+
+[project.optional-dependencies]
+test = [
+    "hacking>=6.0",
+    "stestr>=4.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["migration_toolkit*"]

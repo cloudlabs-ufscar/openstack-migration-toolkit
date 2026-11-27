@@ -1,0 +1,16 @@
+.venv/
+.tox/
+.stestr/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.state.json
+tools/mgc-lab/.terraform/
+tools/mgc-lab/*.tfstate*
+tools/mgc-lab/ssh_config
+tools/mgc-lab/lab.env
+tools/mgc-lab/secrets/
+tools/mgc-lab/logs/
+tools/mgc-lab/results/
