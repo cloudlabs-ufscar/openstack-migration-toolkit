@@ -514,18 +514,28 @@ def run_interactive(
 
 def main(argv: list[str] | None = None) -> int:
     conf = config.parse_args(argv)
-    src_conn = connection.create_source_connection(conf)
+    try:
+        src_conn = connection.create_source_connection(conf)
+    except Exception as exc:
+        sys.stderr.write(
+            'Failed to initialize source OpenStack connection: %s\n' % exc)
+        return 2
     if conf.action == 'recon':
         return run_recon(conf, src_conn)
     if conf.action == 'interactive':
         dst_conn = None
         if conf.target_cloud:
-            dst_conn = connection.create_target_connection(conf)
+            try:
+                dst_conn = connection.create_target_connection(conf)
+            except Exception as exc:
+                sys.stderr.write(
+                    'Failed to initialize target connection: %s\n' % exc)
+                return 2
         return run_interactive(conf, src_conn, dst_conn=dst_conn)
 
     try:
         dst_conn = connection.create_target_connection(conf)
-    except ValueError as exc:
+    except Exception as exc:
         sys.stderr.write('%s\n' % exc)
         return 2
 

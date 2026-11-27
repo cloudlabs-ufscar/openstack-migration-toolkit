@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from oslo_config import cfg
 from oslo_log import log as logging
 
@@ -159,7 +161,7 @@ def create_conf() -> cfg.ConfigOpts:
 
 
 def _normalize_argv(argv: list[str] | None) -> list[str]:
-    args = list(argv) if argv is not None else []
+    args = list(sys.argv[1:] if argv is None else argv)
     if not args:
         return ['interactive']
     first_positional = None

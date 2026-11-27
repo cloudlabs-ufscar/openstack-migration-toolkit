@@ -53,6 +53,13 @@ class ModelsAndConfigTest(unittest.TestCase):
         self.assertEqual(conf.action, 'interactive')
         self.assertEqual(conf.os_cloud, 'src-cloud')
 
+        with mock.patch.object(
+            sys, 'argv', ['migration-toolkit', 'recon', '--os-cloud', 'c1']
+        ):
+            conf_sys = config.parse_args()
+            self.assertEqual(conf_sys.action, 'recon')
+            self.assertEqual(conf_sys.os_cloud, 'c1')
+
     def test_explicit_subcommand_parsed(self):
         conf = config.parse_args([
             'migrate', '--source-cloud', 'c1', '--target-cloud', 'c2',
