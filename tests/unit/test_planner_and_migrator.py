@@ -237,6 +237,8 @@ class StatefulTargetCloud:
                         200, {'servers': list(cloud.servers.values())})
                 if url.startswith('/servers/'):
                     sid = url.rsplit('/', 1)[-1]
+                    if sid not in cloud.servers:
+                        return fixtures.FakeResponse(404, {})
                     return fixtures.FakeResponse(
                         200, {'server': cloud.servers[sid]})
                 return fixtures.FakeResponse(404, {})
@@ -279,6 +281,12 @@ class StatefulTargetCloud:
                     cloud.volumes[vid]['status'] = 'in-use'
                     return fixtures.FakeResponse(200, json)
                 return fixtures.FakeResponse(404, {})
+
+            def delete(self, url):
+                if url.startswith('/servers/'):
+                    sid = url.rsplit('/', 1)[-1]
+                    cloud.servers.pop(sid, None)
+                return fixtures.FakeResponse(204, {})
 
         class BlockStorage:
             def volumes(self, all_projects=True):
@@ -513,6 +521,23 @@ class PlannerAndMigratorTest(unittest.TestCase):
             summary_txt = console.render_migration_result(sm, v_rep)
             self.assertIn('PASSED', summary_txt)
             self.assertIn('10.20.24.105', summary_txt)
+
+    def test_resume_replaces_prior_error_server_cleanly(self):
+        dst_cloud = StatefulTargetCloud()
+        dst_cloud.servers['err-1'] = {
+            'id': 'err-1', 'name': 'web-01', 'status': 'ERROR',
+            'project_id': 'dst-p1',
+        }
+        plan = planner.build_plan(
+            self.unit, self.src_profile, self.dst_profile,
+            shared_resources=self.inventory.shared_resources,
+            mode='warm')
+        mig = migrator.UnitMigrator(
+            self.src_conn, dst_cloud, plan, poll_interval=0.01)
+        sm, v_rep = mig.execute()
+        self.assertEqual(sm.phase, state.Phase.COMPLETED)
+        self.assertNotIn('err-1', dst_cloud.servers)
+        self.assertTrue(v_rep.passed)
 
 
 if __name__ == '__main__':

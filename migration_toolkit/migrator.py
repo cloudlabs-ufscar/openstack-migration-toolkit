@@ -470,11 +470,13 @@ class UnitMigrator:
             return
 
         body: dict[str, Any] = {'name': kname, 'public_key': pub_key}
-        if kp_type:
+        kp_kwargs: dict[str, Any] = {}
+        if kp_type and kp_type != 'ssh':
             body['type'] = kp_type
+            kp_kwargs['microversion'] = '2.2'
         post_with_field_fallback(
             self._dst_conn.compute, '/os-keypairs', 'keypair', body,
-            'keypair', kname, self.state)
+            'keypair', kname, self.state, **kp_kwargs)
         self.state.record_id('keypair', kname, kname)
 
     def _step_ensure_security_group(
@@ -639,7 +641,10 @@ class UnitMigrator:
                 '/routers/%s/add_router_interface' % dst_rtr_id,
                 json={'subnet_id': dst_sub_id})
             # Ignore HTTP 400 when interface is already attached on re-runs.
-            if resp.status_code >= 300 and 'already' not in resp.text.lower():
+            err_lower = resp.text.lower()
+            if (resp.status_code >= 300
+                    and 'already' not in err_lower
+                    and 'overlaps' not in err_lower):
                 LOG.warning('Router interface attach returned HTTP %d: %s',
                             resp.status_code, resp.text[:200])
 
@@ -1007,14 +1012,26 @@ class UnitMigrator:
                 self._dst_conn.compute.get('/servers/detail'),
             ).get('servers', [])
         }
-        if step.name in existing_srvs and (
-            str(existing_srvs[step.name].get('status') or '').upper()
-            == 'ACTIVE'
-        ):
-            dst_srv_id = str(existing_srvs[step.name]['id'])
-            self.state.record_id('server', src_srv_id, dst_srv_id)
-            self.state.mark_cutover_end()
-            return
+        if step.name in existing_srvs:
+            cur_st = str(
+                existing_srvs[step.name].get('status') or '').upper()
+            if cur_st == 'ACTIVE':
+                dst_srv_id = str(existing_srvs[step.name]['id'])
+                self.state.record_id('server', src_srv_id, dst_srv_id)
+                self.state.mark_cutover_end()
+                return
+            if cur_st == 'ERROR':
+                err_id = str(existing_srvs[step.name]['id'])
+                LOG.info(
+                    'Deleting prior ERROR server %s (%s) before retry',
+                    step.name, err_id)
+                self._dst_conn.compute.delete('/servers/%s' % err_id)
+                deadline = time.time() + 120.0
+                while time.time() < deadline:
+                    chk = self._dst_conn.compute.get('/servers/%s' % err_id)
+                    if chk.status_code == 404:
+                        break
+                    time.sleep(self.poll_interval)
 
         # Locate mapped compute port(s) for this server.
         dst_ports = []
@@ -1069,6 +1086,9 @@ class UnitMigrator:
             if not dst_root_vol:
                 raise MigrationError(
                     'Missing target root volume for BFV server %r' % step.name)
+            self._wait_cinder_status(
+                self._dst_conn, '/volumes/%s' % dst_root_vol, 'volume',
+                'available')
             body['block_device_mapping_v2'] = [{
                 'uuid': dst_root_vol,
                 'source_type': 'volume',
