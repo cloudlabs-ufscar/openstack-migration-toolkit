@@ -109,6 +109,9 @@ migration-toolkit verify --source-cloud j-yoga --target-cloud n-gazpacho-ovn --u
 
 ## Documentation
 
+- [`doc/GUIDE.md`](doc/GUIDE.md) — **Complete Educational & Technical Guide**
+  (how the toolkit was built, how it works internally, architectural decisions,
+  operator recipes, and Magalu Cloud validation).
 - [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md) — System architecture, module
   boundaries, and state machine lifecycle.
 - [`doc/DESIGN.md`](doc/DESIGN.md) — Engineering decisions, warm vs cold
